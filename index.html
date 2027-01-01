@@ -65,6 +65,7 @@
   .graded { font-family: Georgia, serif; font-size: 19px; line-height: 1.75; }
   .graded p { margin: 0 0 12px; }
   .w-right { color: var(--right); }
+  .w-right.lenient { text-decoration: underline dotted; cursor: pointer; }
   .w-close { background: var(--close-bg); color: var(--close-ink); border-radius: 4px; padding: 0 2px; cursor: pointer; }
   .w-miss { background: var(--miss-bg); color: var(--miss); text-decoration: underline wavy; border-radius: 4px; padding: 0 2px; cursor: pointer; }
   #detail { font-size: 14px; color: var(--quiet); min-height: 20px; }
@@ -486,12 +487,22 @@
   // ======================================================================
   // Expected text for the active stanzas
   // ======================================================================
+  // A capitalized word in mid-sentence is taken to be a name (Meribah, Massah, Zion, Jacob).
+  // Dictation rarely knows these, so a misheard or dropped name is not held against you.
+  var NOT_NAMES = ["i", "o", "lord", "god", "he", "his", "him", "you", "your", "yours", "thou", "thee", "thy", "king", "most", "high"];
+  function isName(raw, prevRaw) {
+    var bare = raw.replace(/^[^A-Za-z]+/, "");
+    if (!/^[A-Z]/.test(bare)) return false;
+    if (/[.!?]["'\u2019\u201d]*$/.test(prevRaw || "")) return false;   // start of a sentence
+    return NOT_NAMES.indexOf(norm(bare)) < 0;
+  }
   function expectedTokens() {
     var toks = [];
     activeStanzas().forEach(function (si) {
       psalm.stanzas[si].lines.forEach(function (l, li) {
         l.text.split(/\s+/).forEach(function (raw, ri) {
-          toks.push({ raw: raw, ws: words(raw), stanza: si, line: l.text, br: li > 0 && ri === 0, num: ri === 0 ? l.num : null });
+          toks.push({ raw: raw, ws: words(raw), stanza: si, line: l.text, br: li > 0 && ri === 0, num: ri === 0 ? l.num : null,
+                      name: ri > 0 && isName(raw, l.text.split(/\s+/)[ri - 1]) });
         });
       });
     });
@@ -509,11 +520,15 @@
   function grade(heardText, hintsUsed) {
     var E = expectedWords(), toks = E.toks;
     var a = align(E.exp, words(heardText));
+    a.labels.forEach(function (lab, wi) {
+      if (lab.k !== "right" && toks[E.owner[wi]].name) { lab.k = "right"; lab.lenient = true; }
+    });
     var rank = { right: 0, close: 1, miss: 2 };
     toks.forEach(function (t) { t.k = "right"; t.heard = []; });
     a.labels.forEach(function (lab, wi) {
       var t = toks[E.owner[wi]];
       if (rank[lab.k] > rank[t.k]) t.k = lab.k;
+      if (lab.lenient) t.lenient = true;
       if (lab.heard && t.heard.indexOf(lab.heard) < 0) t.heard.push(lab.heard);
     });
     var counts = { right: 0, close: 0, miss: 0 };
@@ -532,13 +547,14 @@
       if (t.stanza !== cur) { if (cur >= 0) html += "</p>"; html += "<p>"; cur = t.stanza; }
       else html += (t.br && !verse) ? "<br>" : " ";
       html += (t.num && verse ? "<sup>" + t.num + "</sup>" : "") +
-              '<span class="' + (t.ws.length ? "w-" + t.k : "") + '" data-i="' + i + '">' + esc(t.raw) + "</span>";
+              '<span class="' + (t.ws.length ? "w-" + t.k : "") + (t.lenient ? " lenient" : "") + '" data-i="' + i + '">' + esc(t.raw) + "</span>";
     });
     $("graded").innerHTML = html + "</p>";
     $("graded").onclick = function (e) {
       var s = e.target.closest("span[data-i]"); if (!s) return;
       var t = toks[+s.getAttribute("data-i")];
-      $("detail").textContent = t.k === "right" ? "\u201c" + t.raw + "\u201d was heard correctly." :
+      $("detail").textContent = t.lenient ? "\u201c" + t.raw + "\u201d is a name. Dictation often mishears or drops names, so it isn't held against you." :
+        t.k === "right" ? "\u201c" + t.raw + "\u201d was heard correctly." :
         t.heard.length ? "Expected \u201c" + t.raw + "\u201d; the phone heard \u201c" + t.heard.join(" ") + "\u201d." :
         "Expected \u201c" + t.raw + "\u201d; the phone heard nothing for it.";
     };
