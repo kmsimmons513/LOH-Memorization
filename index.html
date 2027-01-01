@@ -588,7 +588,7 @@
   function finish(auto, keepStatus) {
     allowSleep();
     wanted = false; listening = false;
-    if (rec) { try { rec.stop(); } catch (e) {} }
+    if (rec) { try { rec.abort(); } catch (e) {} }
     var text = (finalText + " " + interim).trim(), p = purpose();
     if (!text) { render(); setStatus("Nothing was heard. Check the microphone and try again.", true); return; }
 
@@ -638,12 +638,16 @@
   // One recognizer, reused. iPhone Safari often fails with "audio-capture" when a fresh
   // recognizer grabs the microphone before the last one has let go, so restarts reuse
   // this one and wait longer after each failure.
-  var failures = 0, reconnecting = false;
+  // Each tap of Start begins a new "turn" with its own recognizer; events from an
+  // earlier turn's recognizer are ignored, so a late result can't leak into this one.
+  var failures = 0, reconnecting = false, turn = 0;
   function makeRec() {
-    var r = new SR();
+    var r = new SR(), myTurn = turn;
+    r.ended = false;
     r.lang = "en-US"; r.continuous = true; r.interimResults = true;
-    r.onstart = function () { if (reconnecting && wanted) setStatus("Listening\u2026 (microphone reconnected)"); reconnecting = false; };
+    r.onstart = function () { if (myTurn !== turn) return; if (reconnecting && wanted) setStatus("Listening\u2026 (microphone reconnected)"); reconnecting = false; };
     r.onresult = function (e) {
+      if (myTurn !== turn || !wanted) return;      // ignore stragglers after a turn ends
       failures = 0; interim = "";
       for (var i = e.resultIndex; i < e.results.length; i++) {
         var t = e.results[i][0].transcript;
@@ -653,6 +657,7 @@
       if (wanted && reachedEnd(finalText + " " + interim)) finish(true);
     };
     r.onerror = function (e) {
+      if (myTurn !== turn) return;
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         wanted = false; listening = false; allowSleep(); render();
         setStatus("Microphone or speech blocked. On iPhone, open this page in Safari (other browsers such as DuckDuckGo or Chrome can't use speech recognition on iPhone). In Safari, allow the microphone when asked, and make sure Siri & Dictation is on in Settings.", true);
@@ -663,6 +668,8 @@
       }
     };
     r.onend = function () {
+      r.ended = true;
+      if (myTurn !== turn) return;
       if (interim) { finalText += (finalText ? " " : "") + interim.trim(); interim = ""; showHeard(); }
       if (!wanted) return;
       if (failures >= 5) { setStatus("The microphone kept dropping out, so I used what was heard. Try again in a quieter moment.", true); finish(false, true); return; }
@@ -686,7 +693,16 @@
       var p = purpose();
       btn.textContent = p === "read" ? "Done reading" : "Stop and grade"; btn.classList.add("on");
       setStatus(p === "read" ? "Listening\u2026 read it aloud." : "Listening\u2026 recite at your praying pace. Pauses are fine.");
-      startRec();
+      turn++;
+      var prev = rec; rec = null;
+      if (prev && !prev.ended) { try { prev.abort(); } catch (e) {} }
+      // Wait (up to 1.5 s) for the last recognizer to let go of the microphone.
+      var waited = 0, myTurn = turn;
+      (function go() {
+        if (!wanted || myTurn !== turn) return;
+        if (prev && !prev.ended && waited < 1500) { waited += 100; setTimeout(go, 100); return; }
+        startRec();
+      })();
     } else {
       finish(false);
     }
