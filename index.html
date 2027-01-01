@@ -24,7 +24,7 @@
   .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .head h2 { font-size: 17px; margin: 0; }
   .tabs { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
-  .tabs button { flex: 1; border: none; border-radius: 0; padding: 10px; font-weight: 600; }
+  .tabs button { flex: 1; min-width: 0; border: none; border-radius: 0; padding: 10px; font-weight: 600; }
   .tabs button.sel { background: var(--ink); color: var(--bg); }
   .psalm { font-family: Georgia, "Times New Roman", serif; font-size: 19px; line-height: 1.6; margin-top: 10px; }
   .psalm .stanza { margin: 0 0 14px; transition: opacity .2s; }
@@ -32,6 +32,8 @@
   .psalm .stanza.gone { display: none; }
   .psalm sup { color: var(--quiet); font-family: -apple-system, sans-serif; font-size: 11px; margin-right: 3px; }
   .psalm.hidden { filter: blur(8px); user-select: none; }
+  .psalm .stanza.mine { filter: blur(8px); user-select: none; }
+  .psalm .stanza.now { outline: 2px solid var(--ok); outline-offset: 6px; border-radius: 4px; }
   button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: transparent;
            color: var(--ink); padding: 8px 12px; cursor: pointer; }
   button.small { font-size: 14px; padding: 5px 10px; }
@@ -80,7 +82,17 @@
   <div class="tabs" id="tabs">
     <button data-mode="learn">Learn</button>
     <button data-mode="practice">Practice</button>
+    <button data-mode="pray">Pray</button>
   </div>
+
+  <section class="card" id="pray-card" hidden>
+    <div class="head"><h2>Pray in alternation</h2></div>
+    <p class="help" style="margin:6px 0 0">The phone reads one stanza aloud and you answer with the next, as two sides of a choir do. Your stanzas are hidden.</p>
+    <div class="row chips" id="starter">
+      <button data-who="app">Phone starts</button>
+      <button data-who="me">I start</button>
+    </div>
+  </section>
 
   <section class="card" id="learn-card" hidden>
     <div class="head"><h2>Your learning path</h2><button class="small" id="restart">Start over</button></div>
@@ -144,13 +156,20 @@
   </section>
 
   <section class="card help">
-    <strong>What to test (milestone 3)</strong>
+    <strong>Milestone 3 (Learn tab)</strong>
     <ol>
       <li>In Learn, tap Start once, then read stanza 1 aloud twice. Does each reading get counted without tapping again?</li>
       <li>Recite it from memory. If perfect, does it move you on to stanza 2?</li>
       <li>Make a mistake on purpose. Does it send you back to read it twice again?</li>
       <li>While reciting, tap Hint three times: first letter, then the word, then the whole line?</li>
       <li>Close Safari midway and reopen. Are you back at the same step?</li>
+    </ol>
+    <strong>Milestone 4 (Pray tab)</strong>
+    <ol>
+      <li>Tap Start praying. Does the phone read its stanza aloud, clearly?</li>
+      <li>Recite your stanza. Does the phone carry on with the next one by itself?</li>
+      <li>Can you get through the whole psalm without touching the screen?</li>
+      <li>At the end, are your stanzas graded, and the phone's own voice not mistaken for yours?</li>
     </ol>
   </section>
 </main>
@@ -332,7 +351,12 @@
   // ======================================================================
   var KEY_MODE = "psalter-mode";
   var psalm, psalmKey, steps, learn, sel = "all";
-  var mode = load(KEY_MODE) === "practice" ? "practice" : "learn";
+  var mode = ["practice", "pray"].indexOf(load(KEY_MODE)) >= 0 ? load(KEY_MODE) : "learn";
+  // Pray (F4): alternate stanzas with the phone's voice.
+  var KEY_STARTER = "psalter-starter";
+  var starter = load(KEY_STARTER) === "me" ? "me" : "app";
+  var pray = { on: false, index: 0, phase: "", mine: [], heard: [] };
+  function whoseStanza(i) { return ((i % 2 === 0) === (starter === "app")) ? "app" : "me"; }
   var $ = function (id) { return document.getElementById(id); };
   var psalmEl = $("psalm");
 
@@ -363,10 +387,11 @@
   // The stanzas in play right now.
   function activeStanzas() {
     if (mode === "learn") return steps[learn.step];
+    if (mode === "pray") return pray.on ? [pray.index] : pray.mine;
     return sel === "all" ? psalm.stanzas.map(function (_, i) { return i; }) : [+sel];
   }
   // What the next press of the big button does: "read", "recite" or "practice".
-  function purpose() { return mode === "practice" ? "practice" : learn.phase; }
+  function purpose() { return mode === "practice" ? "practice" : mode === "pray" ? "pray" : learn.phase; }
 
   // ======================================================================
   // Rendering
@@ -375,11 +400,14 @@
     Array.prototype.forEach.call($("tabs").children, function (b) { b.classList.toggle("sel", b.getAttribute("data-mode") === mode); });
     $("learn-card").hidden = mode !== "learn";
     $("chips").hidden = mode !== "practice";
-    if (mode === "learn") renderLearn(); else renderChips();
+    $("pray-card").hidden = mode !== "pray";
+    if (mode === "learn") renderLearn(); else if (mode === "practice") renderChips();
+    Array.prototype.forEach.call($("starter").children, function (b) { b.classList.toggle("sel", b.getAttribute("data-who") === starter); });
     renderPsalm();
     var p = purpose();
     // In Learn, the text is shown for reading and hidden for reciting; no peeking while reciting.
     if (mode === "learn") { setHidden(p === "recite"); $("toggle-text").hidden = p === "recite"; }
+    else if (mode === "pray") { setHidden(false); $("toggle-text").hidden = true; }
     else { $("toggle-text").hidden = false; }
     if (!listening) idleButton();
     $("hint").hidden = !(p === "recite" || p === "practice");
@@ -406,15 +434,20 @@
     var picked = activeStanzas(), verse = !!psalm.stanzas[0].lines[0].num;
     psalmEl.innerHTML = psalm.stanzas.map(function (st, i) {
       var body = st.lines.map(function (l) { return (l.num ? "<sup>" + l.num + "</sup>" : "") + esc(l.text); }).join(verse ? " " : "<br>");
-      var cls = picked.indexOf(i) >= 0 ? "" : (mode === "learn" ? " gone" : " dim");
+      var cls = mode === "pray" ? (whoseStanza(i) === "me" ? " mine" : "") + (pray.on && i === pray.index ? " now" : "")
+              : picked.indexOf(i) >= 0 ? "" : (mode === "learn" ? " gone" : " dim");
       return '<p class="stanza' + cls + '">' + body + "</p>";
     }).join("");
   }
 
   $("tabs").onclick = function (e) {
     var b = e.target.closest("button"); if (!b || listening) return;
-    mode = b.getAttribute("data-mode"); store(KEY_MODE, mode);
+    mode = b.getAttribute("data-mode"); store(KEY_MODE, mode); pray.mine = [];
     $("result").hidden = true; clearHint(); render(); setStatus(readyMessage());
+  };
+  $("starter").onclick = function (e) {
+    var b = e.target.closest("button"); if (!b || listening) return;
+    starter = b.getAttribute("data-who"); store(KEY_STARTER, starter); $("result").hidden = true; render();
   };
   $("chips").onclick = function (e) {
     var b = e.target.closest("button"); if (!b || listening) return;
@@ -577,13 +610,14 @@
   function showHeard() { heardEl.innerHTML = esc(finalText) + (interim ? '<span class="interim"> ' + esc(interim) + "</span>" : ""); }
   function idleButton() {
     var p = purpose();
-    btn.textContent = p === "read" ? "Start reading (" + (learn.reads + 1) + " of 2)" : "Start reciting";
+    btn.textContent = p === "read" ? "Start reading (" + (learn.reads + 1) + " of 2)" : p === "pray" ? "Start praying" : "Start reciting";
     btn.classList.remove("on");
   }
   function readyMessage() {
     var p = purpose();
     if (p === "read") return "Tap Start, then read the stanza" + (steps[learn.step].length > 1 ? "s" : "") + " aloud twice and recite once. It listens the whole time and moves on by itself at the last words.";
     if (p === "recite") return "Tap Start and recite from memory. Stuck? Tap Hint.";
+    if (p === "pray") return "Tap Start. Your stanzas are blurred; recite them when it's your turn. No need to touch the screen until the end.";
     return "Choose a stanza (or the whole psalm), hide the text, then tap Start.";
   }
 
@@ -618,6 +652,84 @@
       btn.textContent = "Done reading"; btn.classList.add("on");
       setStatus("Reading 1 of 2 done. Read it once more \u2014 still listening.");
     }
+  }
+
+  // ======================================================================
+  // Pray in alternation (F4)
+  // ======================================================================
+  var synth = window.speechSynthesis;
+  function stanzaSpeech(i) {
+    return psalm.stanzas[i].lines.map(function (l) { return l.text; }).join(" ").replace(/[\u201c\u201d\u2018\u2019"]/g, "");
+  }
+  function pickVoice(u) {
+    var vs = synth.getVoices ? synth.getVoices() : [];
+    var v = vs.filter(function (x) { return /^en[-_]US/i.test(x.lang) && /premium|enhanced/i.test(x.name); })[0] ||
+            vs.filter(function (x) { return /^en[-_]US/i.test(x.lang); })[0];
+    if (v) u.voice = v;
+    u.lang = "en-US"; u.rate = 0.92;
+  }
+  function startPray() {
+    if (!synth) { setStatus("This browser can't read aloud.", true); return; }
+    pray = { on: true, index: 0, phase: "", mine: [], heard: [] };
+    wanted = true; listening = true; restarts = 0; failures = 0; reconnecting = false; finalText = ""; interim = ""; offset = 0; showHeard();
+    keepAwake(); $("result").hidden = true; $("next").hidden = true; $("hint").hidden = true;
+    btn.textContent = "Stop"; btn.classList.add("on");
+    // Unlock speech inside the tap (Safari only allows speaking that starts from a tap).
+    var u0 = new SpeechSynthesisUtterance(" "); u0.volume = 0; synth.speak(u0);
+    turn++; log("tap Start (pray, " + starter + " starts)");
+    rec = makeRec(); startRec();
+    prayTurn();
+  }
+  function prayTurn() {
+    if (!pray.on) return;
+    if (pray.index >= psalm.stanzas.length) { endPray(true); return; }
+    render();
+    var i = pray.index;
+    if (whoseStanza(i) === "app") {
+      pray.phase = "app";
+      setStatus("Phone: stanza " + (i + 1) + "\u2026");
+      var u = new SpeechSynthesisUtterance(stanzaSpeech(i)); pickVoice(u);
+      u.onstart = function () { log("speaking stanza " + (i + 1)); };
+      u.onerror = function (e) { log("speech error: " + e.error); };
+      u.onend = function () {
+        log("spoke stanza " + (i + 1));
+        // Anything the microphone picked up while the phone was speaking is ignored.
+        setTimeout(function () {
+          if (!pray.on || pray.index !== i) return;
+          offset = words(allHeard()).length; pray.index++; prayTurn();
+        }, 700);
+      };
+      synth.speak(u);
+      // Safari sometimes never fires onend; move on after a generous estimate.
+      var est = 1500 + stanzaSpeech(i).split(/\s+/).length * 450;
+      setTimeout(function () { if (pray.on && pray.index === i && pray.phase === "app") { log("speech end assumed"); u.onend(); } }, est);
+    } else {
+      pray.phase = "me";
+      offset = words(allHeard()).length;
+      setStatus("Your turn: stanza " + (i + 1) + ".");
+    }
+  }
+  function myStanzaDone() {
+    var i = pray.index;
+    log("your stanza " + (i + 1) + " heard");
+    pray.mine.push(i); pray.heard.push(segText());
+    pray.phase = ""; pray.index++;
+    setTimeout(prayTurn, 400);
+  }
+  function endPray(complete) {
+    if (pray.phase === "me" && segText()) { pray.mine.push(pray.index); pray.heard.push(segText()); }
+    pray.on = false; pray.phase = "";
+    try { synth.cancel(); } catch (e) {}
+    wanted = false; listening = false; allowSleep();
+    log("pray ended (" + (complete ? "complete" : "stopped") + ")");
+    if (rec) { try { rec.stop(); } catch (e) {} }
+    render();
+    if (!pray.mine.length) { setStatus(complete ? "Finished." : "Stopped."); return; }
+    grade(pray.heard.join(" "), 0);     // grades your stanzas (activeStanzas = pray.mine)
+    $("summary").textContent = "Your stanzas: " + $("summary").textContent;
+    $("next").hidden = true;
+    setStatus(complete ? "Psalm complete." : "Stopped.");
+    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   // What happens when a listening turn ends.
@@ -693,7 +805,9 @@
       }
       log("result: " + words(finalText + " " + interim).length + " words so far");
       showHeard();
-      if (wanted && reachedEnd(segText())) partDone(true);
+      if (!wanted) return;
+      if (mode === "pray") { if (pray.phase === "me" && reachedEnd(segText())) myStanzaDone(); return; }
+      if (reachedEnd(segText())) partDone(true);
     };
     r.onerror = function (e) {
       log("error: " + e.error + (myTurn !== turn ? " (old turn)" : ""));
@@ -712,7 +826,7 @@
       if (myTurn !== turn) return;
       if (interim) { finalText += (finalText ? " " : "") + interim.trim(); interim = ""; showHeard(); }
       if (!wanted) return;
-      if (failures >= 5) { setStatus("The microphone kept dropping out, so I used what was heard. Try again in a quieter moment.", true); finish(false, true); return; }
+      if (failures >= 5) { setStatus("The microphone kept dropping out, so I used what was heard. Try again in a quieter moment.", true); if (mode === "pray") endPray(false); else finish(false, true); return; }
       restarts++;
       setTimeout(function () { if (wanted) startRec(); }, failures ? Math.min(3000, 700 * failures) : 300);
     };
@@ -726,6 +840,8 @@
 
   btn.onclick = function () {
     if (!SR) return;
+    if (!wanted && mode === "pray") { startPray(); return; }
+    if (wanted && mode === "pray") { endPray(false); return; }
     if (!wanted) {
       wanted = true; listening = true; restarts = 0; failures = 0; reconnecting = false; finalText = ""; interim = ""; offset = 0; showHeard();
       keepAwake();
