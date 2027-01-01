@@ -146,7 +146,7 @@
   <section class="card help">
     <strong>What to test (milestone 3)</strong>
     <ol>
-      <li>In Learn, read stanza 1 aloud twice. Does each reading get counted?</li>
+      <li>In Learn, tap Start once, then read stanza 1 aloud twice. Does each reading get counted without tapping again?</li>
       <li>Recite it from memory. If perfect, does it move you on to stanza 2?</li>
       <li>Make a mistake on purpose. Does it send you back to read it twice again?</li>
       <li>While reciting, tap Hint three times: first letter, then the word, then the whole line?</li>
@@ -533,7 +533,7 @@
     if (!E.exp.length) return;
     // Where are you? Just after the last expected word the phone has heard.
     // Find how far into the text you have got: the opening stretch that best matches what was heard.
-    var heard = words((finalText + " " + interim).trim()), pos = 0;
+    var heard = words(segText()), pos = 0;
     if (heard.length) {
       var best = Infinity;
       for (var i = 0; i <= E.exp.length; i++) {
@@ -560,6 +560,11 @@
   var btn = $("listen"), statusEl = $("status"), heardEl = $("heard");
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var rec = null, wanted = false, listening = false, finalText = "", interim = "", restarts = 0;
+  // In Learn, one listening session runs through both readings and the recitation;
+  // "offset" is where the current part begins in the words heard so far.
+  var offset = 0;
+  function allHeard() { return (finalText + " " + interim).trim(); }
+  function segText() { return words(allHeard()).slice(offset).join(" "); }
 
   function setStatus(msg, isErr) { statusEl.textContent = msg; statusEl.className = isErr ? "err" : ""; }
   // A short technical log, shown under "What the phone heard", for diagnosing iPhone problems.
@@ -577,7 +582,7 @@
   }
   function readyMessage() {
     var p = purpose();
-    if (p === "read") return "Tap Start, then read the stanza" + (steps[learn.step].length > 1 ? "s" : "") + " aloud. It stops by itself at the last words.";
+    if (p === "read") return "Tap Start, then read the stanza" + (steps[learn.step].length > 1 ? "s" : "") + " aloud twice and recite once. It listens the whole time and moves on by itself at the last words.";
     if (p === "recite") return "Tap Start and recite from memory. Stuck? Tap Hint.";
     return "Choose a stanza (or the whole psalm), hide the text, then tap Start.";
   }
@@ -593,13 +598,35 @@
   function allowSleep() { if (wakeLock) { wakeLock.release().catch(function () {}); wakeLock = null; } }
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && wanted) keepAwake(); });
 
+  // The end of one part (a reading or the recitation). Readings move on without
+  // stopping the microphone: on iPhone, stopping and restarting quickly can leave
+  // Safari listening but returning no words.
+  function partDone(auto) {
+    if (purpose() !== "read") { finish(auto); return; }
+    var seg = segText();
+    if (!seg) { setStatus("Nothing heard yet for this reading. Keep reading, or check the microphone.", true); return; }
+    log("reading done (" + (auto ? "heard last words" : "tapped") + ")");
+    offset = words(allHeard()).length;
+    learn.reads++;
+    if (learn.reads >= 2) { learn.phase = "recite"; learn.reads = 0; }
+    saveLearn(); render();
+    if (learn.phase === "recite") {
+      clearHint(); $("hint").hidden = false;
+      btn.textContent = "Stop and grade"; btn.classList.add("on");
+      setStatus("Both readings done. Now recite it from memory \u2014 still listening.");
+    } else {
+      btn.textContent = "Done reading"; btn.classList.add("on");
+      setStatus("Reading 1 of 2 done. Read it once more \u2014 still listening.");
+    }
+  }
+
   // What happens when a listening turn ends.
   function finish(auto, keepStatus) {
     allowSleep();
     wanted = false; listening = false;
     log("finish (" + (auto ? "heard last words" : "tapped") + ")");
     if (rec) { try { rec.stop(); } catch (e) {} }
-    var text = (finalText + " " + interim).trim(), p = purpose();
+    var text = segText(), p = purpose();
     if (!text) { render(); setStatus("Nothing was heard. Check the microphone and try again.", true); return; }
 
     if (p === "read") {
@@ -666,7 +693,7 @@
       }
       log("result: " + words(finalText + " " + interim).length + " words so far");
       showHeard();
-      if (wanted && reachedEnd(finalText + " " + interim)) finish(true);
+      if (wanted && reachedEnd(segText())) partDone(true);
     };
     r.onerror = function (e) {
       log("error: " + e.error + (myTurn !== turn ? " (old turn)" : ""));
@@ -700,7 +727,7 @@
   btn.onclick = function () {
     if (!SR) return;
     if (!wanted) {
-      wanted = true; listening = true; restarts = 0; failures = 0; reconnecting = false; finalText = ""; interim = ""; showHeard();
+      wanted = true; listening = true; restarts = 0; failures = 0; reconnecting = false; finalText = ""; interim = ""; offset = 0; showHeard();
       keepAwake();
       $("result").hidden = true; $("next").hidden = true;
       if (purpose() !== "read") { clearHint(); $("hint").hidden = false; }
@@ -713,7 +740,7 @@
       rec = makeRec();
       startRec();
     } else {
-      finish(false);
+      partDone(false);
     }
   };
 
