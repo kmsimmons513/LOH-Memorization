@@ -7,26 +7,29 @@
 <style>
   :root {
     --bg: #faf8f4; --ink: #222; --quiet: #6b6560; --line: #e2ddd5;
-    --accent: #7a2e2e; --ok: #2f6b3a;
+    --accent: #7a2e2e; --ok: #2f6b3a; --soft: #f1ece4;
     --right: #2f6b3a; --close-bg: #f6e3b4; --close-ink: #6b4a00; --miss: #b3261e; --miss-bg: #f9dcd8;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #1b1a18; --ink: #ece8e1; --quiet: #a39d94; --line: #3a3733;
-            --accent: #d98a7e; --ok: #8fc79a;
+            --accent: #d98a7e; --ok: #8fc79a; --soft: #2a2825;
             --right: #8fc79a; --close-bg: #4a3b12; --close-ink: #f0d58a; --miss: #ff8a80; --miss-bg: #4a1f1c; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
          font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   main { max-width: 680px; margin: 0 auto; padding: 20px 18px 120px; }
-  h1 { font-size: 20px; margin: 0 0 2px; }
-  .sub { color: var(--quiet); font-size: 14px; margin: 0 0 18px; }
+  h1 { font-size: 20px; margin: 0 0 10px; }
   .card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
   .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .head h2 { font-size: 17px; margin: 0; }
+  .tabs { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
+  .tabs button { flex: 1; border: none; border-radius: 0; padding: 10px; font-weight: 600; }
+  .tabs button.sel { background: var(--ink); color: var(--bg); }
   .psalm { font-family: Georgia, "Times New Roman", serif; font-size: 19px; line-height: 1.6; margin-top: 10px; }
   .psalm .stanza { margin: 0 0 14px; transition: opacity .2s; }
   .psalm .stanza.dim { opacity: .3; }
+  .psalm .stanza.gone { display: none; }
   .psalm sup { color: var(--quiet); font-family: -apple-system, sans-serif; font-size: 11px; margin-right: 3px; }
   .psalm.hidden { filter: blur(8px); user-select: none; }
   button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: transparent;
@@ -35,15 +38,27 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .chips button { font-size: 14px; padding: 4px 10px; border-radius: 999px; }
   .chips button.sel { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .chips button.done { border-color: var(--right); color: var(--right); }
+  .chips button.done.sel { background: var(--right); color: var(--bg); }
+  #step-title { font-size: 18px; font-weight: 600; margin: 10px 0 2px; }
+  #phase { color: var(--quiet); font-size: 15px; }
+  .dots { display: inline-flex; gap: 5px; vertical-align: middle; margin-left: 6px; }
+  .dots i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--quiet); display: inline-block; }
+  .dots i.on { background: var(--ok); border-color: var(--ok); }
   #listen { width: 100%; font-size: 19px; font-weight: 600; padding: 16px; border: none;
             background: var(--accent); color: #fff; }
   #listen.on { background: var(--ok); }
+  #hint { width: 100%; margin-top: 10px; }
+  #hintbox { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--soft);
+             font-family: Georgia, serif; font-size: 19px; }
+  #hintbox small { display: block; font-family: -apple-system, sans-serif; font-size: 13px; color: var(--quiet); }
   #status { color: var(--quiet); font-size: 14px; margin-top: 8px; min-height: 21px; }
   #status.err { color: var(--accent); }
   #heard { font-family: Georgia, serif; font-size: 17px; min-height: 40px; white-space: pre-wrap; color: var(--quiet); }
   #heard .interim { opacity: .6; }
   #summary { font-size: 17px; font-weight: 600; margin: 4px 0 6px; }
   #summary.perfect { color: var(--right); }
+  #next { width: 100%; margin-top: 12px; font-weight: 600; }
   .legend { font-size: 13px; color: var(--quiet); display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
   .graded { font-family: Georgia, serif; font-size: 19px; line-height: 1.75; }
   .graded p { margin: 0 0 12px; }
@@ -62,7 +77,17 @@
 <body>
 <main>
   <h1>Psalter Recitation</h1>
-  <p class="sub">Milestone 2: recite from memory and see each word graded.</p>
+  <div class="tabs" id="tabs">
+    <button data-mode="learn">Learn</button>
+    <button data-mode="practice">Practice</button>
+  </div>
+
+  <section class="card" id="learn-card" hidden>
+    <div class="head"><h2>Your learning path</h2><button class="small" id="restart">Start over</button></div>
+    <div class="row chips" id="steps"></div>
+    <div id="step-title"></div>
+    <div id="phase"></div>
+  </section>
 
   <section class="card">
     <div class="head">
@@ -86,8 +111,10 @@
   </section>
 
   <section class="card">
-    <button id="listen">Start reciting</button>
-    <div id="status">Choose a stanza (or the whole psalm), hide the text, then tap Start.</div>
+    <button id="listen">Start</button>
+    <button id="hint" hidden>Hint</button>
+    <div id="hintbox" hidden></div>
+    <div id="status"></div>
   </section>
 
   <section class="card" id="result" hidden>
@@ -100,6 +127,7 @@
     </div>
     <div class="graded" id="graded"></div>
     <div id="detail">Tap a highlighted word to see what the phone heard.</div>
+    <button id="next" hidden></button>
   </section>
 
   <section class="card">
@@ -114,12 +142,13 @@
   </section>
 
   <section class="card help">
-    <strong>What to test (milestone 2)</strong>
+    <strong>What to test (milestone 3)</strong>
     <ol>
-      <li>Recite a stanza correctly from memory. Is nearly every word green?</li>
-      <li>Recite it again but skip a word on purpose. Is that word marked missed?</li>
-      <li>Pause 10 seconds mid-stanza. Does it keep listening?</li>
-      <li>Say the stanza's last words. Does it stop and grade by itself?</li>
+      <li>In Learn, read stanza 1 aloud twice. Does each reading get counted?</li>
+      <li>Recite it from memory. If perfect, does it move you on to stanza 2?</li>
+      <li>Make a mistake on purpose. Does it send you back to read it twice again?</li>
+      <li>While reciting, tap Hint three times: first letter, then the word, then the whole line?</li>
+      <li>Close Safari midway and reopen. Are you back at the same step?</li>
     </ol>
   </section>
 </main>
@@ -267,193 +296,343 @@
       else if (op.t === "split") { res[i-1] = res[i-2] = { k: op.k, heard: heard[j-1] }; i -= 2; j--; }
       else if (op.t === "pair") { var h = heard[j-2] + " " + heard[j-1]; res[i-1] = res[i-2] = { k: op.k, heard: h }; i -= 2; j -= 2; }
     }
-    return { labels: res, extras: extras };
+    return { labels: res, extras: extras, cost: D[m][n] };
   }
 
   // ======================================================================
-  // State and rendering
+  // Learning path (F6): each stanza alone, then joined to the ones before it
   // ======================================================================
-  var psalm, sel = "all";
-  var psalmEl = document.getElementById("psalm");
-  var chipsEl = document.getElementById("chips");
+  // D8: join to the whole psalm so far up to 5 stanzas; after that, to the last 3,
+  // plus a full run of the whole psalm at the end.
+  function buildSteps(n) {
+    var steps = [];
+    for (var k = 0; k < n; k++) {
+      steps.push([k]);
+      if (k >= 1) {
+        var from = k < 5 ? 0 : k - 2, chain = [];
+        for (var j = from; j <= k; j++) chain.push(j);
+        steps.push(chain);
+      }
+    }
+    if (n > 5) { var all = []; for (var a = 0; a < n; a++) all.push(a); steps.push(all); }
+    return steps;
+  }
+  function stepLabel(st) {
+    return st.length === 1 ? "Stanza " + (st[0] + 1) : "Stanzas " + (st[0] + 1) + "\u2013" + (st[st.length - 1] + 1);
+  }
+  function shortLabel(st) {
+    return st.length === 1 ? String(st[0] + 1) : (st[0] + 1) + "\u2013" + (st[st.length - 1] + 1);
+  }
+  function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+
+  // ======================================================================
+  // State
+  // ======================================================================
+  var KEY_MODE = "psalter-mode";
+  var psalm, psalmKey, steps, learn, sel = "all";
+  var mode = load(KEY_MODE) === "practice" ? "practice" : "learn";
+  var $ = function (id) { return document.getElementById(id); };
+  var psalmEl = $("psalm");
+
+  function learnKey() { return "psalter-learn-" + psalmKey; }
+  function saveLearn() { store(learnKey(), JSON.stringify(learn)); }
+  function loadLearn() {
+    var s = null;
+    try { s = JSON.parse(load(learnKey()) || "null"); } catch (e) {}
+    learn = (s && typeof s.step === "number") ? s : { step: 0, reads: 0, phase: "read", done: [] };
+    if (learn.step >= steps.length) learn.step = steps.length - 1;
+  }
 
   function loadPsalm() {
-    var old = load("psalter-m1-own-text");               // text pasted in milestone 1
+    var old = load("psalter-m1-own-text");
     if (old && !load(KEY_TEXT)) { store(KEY_TEXT, old); store("psalter-m1-own-text", null); }
     var own = load(KEY_TEXT);
     psalm = own ? ownPsalm(own) : douayPsalm();
-    document.getElementById("reset-text").hidden = !own;
-    document.getElementById("psalm-title").textContent = psalm.title;
+    psalmKey = hash(own || "douay-95");
+    steps = buildSteps(psalm.stanzas.length);
+    loadLearn();
+    $("reset-text").hidden = !own;
+    $("psalm-title").textContent = psalm.title;
     var s = load(KEY_SEL);
     sel = (s && (s === "all" || +s < psalm.stanzas.length)) ? s : "all";
-    renderChips(); renderPsalm();
+    render();
   }
-  function selectedStanzas() {
+
+  // The stanzas in play right now.
+  function activeStanzas() {
+    if (mode === "learn") return steps[learn.step];
     return sel === "all" ? psalm.stanzas.map(function (_, i) { return i; }) : [+sel];
+  }
+  // What the next press of the big button does: "read", "recite" or "practice".
+  function purpose() { return mode === "practice" ? "practice" : learn.phase; }
+
+  // ======================================================================
+  // Rendering
+  // ======================================================================
+  function render() {
+    Array.prototype.forEach.call($("tabs").children, function (b) { b.classList.toggle("sel", b.getAttribute("data-mode") === mode); });
+    $("learn-card").hidden = mode !== "learn";
+    $("chips").hidden = mode !== "practice";
+    if (mode === "learn") renderLearn(); else renderChips();
+    renderPsalm();
+    var p = purpose();
+    // In Learn, the text is shown for reading and hidden for reciting; no peeking while reciting.
+    if (mode === "learn") { setHidden(p === "recite"); $("toggle-text").hidden = p === "recite"; }
+    else { $("toggle-text").hidden = false; }
+    if (!listening) idleButton();
+    $("hint").hidden = !(p === "recite" || p === "practice");
   }
   function renderChips() {
     var html = '<button data-sel="all" class="' + (sel === "all" ? "sel" : "") + '">Whole psalm</button>';
     psalm.stanzas.forEach(function (_, i) {
       html += '<button data-sel="' + i + '" class="' + (sel === String(i) ? "sel" : "") + '">Stanza ' + (i + 1) + "</button>";
     });
-    chipsEl.innerHTML = html;
+    $("chips").innerHTML = html;
   }
-  chipsEl.onclick = function (e) {
-    var b = e.target.closest("button"); if (!b) return;
-    sel = b.getAttribute("data-sel"); store(KEY_SEL, sel);
-    renderChips(); renderPsalm();
-  };
+  function renderLearn() {
+    $("steps").innerHTML = steps.map(function (st, i) {
+      var cls = (i === learn.step ? "sel " : "") + (learn.done.indexOf(i) >= 0 ? "done" : "");
+      return '<button data-step="' + i + '" class="' + cls + '">' + (learn.done.indexOf(i) >= 0 ? "\u2713 " : "") + shortLabel(st) + "</button>";
+    }).join("");
+    $("step-title").textContent = "Step " + (learn.step + 1) + " of " + steps.length + ": " + stepLabel(steps[learn.step]);
+    var dots = '<span class="dots"><i class="' + (learn.reads >= 1 ? "on" : "") + '"></i><i class="' + (learn.reads >= 2 ? "on" : "") + '"></i></span>';
+    $("phase").innerHTML = learn.phase === "read"
+      ? "Read it aloud twice, with the text showing." + dots
+      : "Now recite it once from memory. The text is hidden.";
+  }
   function renderPsalm() {
-    var picked = selectedStanzas();
+    var picked = activeStanzas(), verse = !!psalm.stanzas[0].lines[0].num;
     psalmEl.innerHTML = psalm.stanzas.map(function (st, i) {
-      var body = st.lines.map(function (l) {
-        return (l.num ? "<sup>" + l.num + "</sup>" : "") + esc(l.text);
-      }).join(psalm.stanzas[0].lines[0].num ? " " : "<br>");
-      return '<p class="stanza' + (picked.indexOf(i) < 0 ? " dim" : "") + '">' + body + "</p>";
+      var body = st.lines.map(function (l) { return (l.num ? "<sup>" + l.num + "</sup>" : "") + esc(l.text); }).join(verse ? " " : "<br>");
+      var cls = picked.indexOf(i) >= 0 ? "" : (mode === "learn" ? " gone" : " dim");
+      return '<p class="stanza' + cls + '">' + body + "</p>";
     }).join("");
   }
-  loadPsalm();
+
+  $("tabs").onclick = function (e) {
+    var b = e.target.closest("button"); if (!b || listening) return;
+    mode = b.getAttribute("data-mode"); store(KEY_MODE, mode);
+    $("result").hidden = true; clearHint(); render(); setStatus(readyMessage());
+  };
+  $("chips").onclick = function (e) {
+    var b = e.target.closest("button"); if (!b || listening) return;
+    sel = b.getAttribute("data-sel"); store(KEY_SEL, sel); render();
+  };
+  $("steps").onclick = function (e) {
+    var b = e.target.closest("button"); if (!b || listening) return;
+    learn.step = +b.getAttribute("data-step"); learn.reads = 0; learn.phase = "read";
+    saveLearn(); $("result").hidden = true; clearHint(); render(); setStatus(readyMessage());
+  };
+  $("restart").onclick = function () {
+    if (listening) return;
+    if (!$("restart").dataset.armed) {            // ask once more instead of a browser dialog
+      $("restart").dataset.armed = "1"; $("restart").textContent = "Tap again to start over";
+      setTimeout(function () { delete $("restart").dataset.armed; $("restart").textContent = "Start over"; }, 4000);
+      return;
+    }
+    delete $("restart").dataset.armed; $("restart").textContent = "Start over";
+    learn = { step: 0, reads: 0, phase: "read", done: [] }; saveLearn();
+    $("result").hidden = true; render(); setStatus(readyMessage());
+  };
 
   // Text controls
-  var toggle = document.getElementById("toggle-text");
+  var toggle = $("toggle-text");
   function setHidden(h) { psalmEl.classList.toggle("hidden", h); toggle.textContent = h ? "Show text" : "Hide text"; }
   toggle.onclick = function () { setHidden(!psalmEl.classList.contains("hidden")); };
-  var editor = document.getElementById("editor");
-  document.getElementById("edit-text").onclick = function () { document.getElementById("paste").value = load(KEY_TEXT) || ""; editor.hidden = false; };
-  document.getElementById("cancel-text").onclick = function () { editor.hidden = true; };
-  document.getElementById("save-text").onclick = function () {
-    var t = document.getElementById("paste").value;
+  $("edit-text").onclick = function () { $("paste").value = load(KEY_TEXT) || ""; $("editor").hidden = false; };
+  $("cancel-text").onclick = function () { $("editor").hidden = true; };
+  $("save-text").onclick = function () {
+    var t = $("paste").value;
     if (t.trim()) { store(KEY_TEXT, t); store(KEY_SEL, "all"); }
-    editor.hidden = true; loadPsalm();
+    $("editor").hidden = true; $("result").hidden = true; loadPsalm(); setStatus(readyMessage());
   };
-  document.getElementById("reset-text").onclick = function () { store(KEY_TEXT, null); store(KEY_SEL, "all"); loadPsalm(); };
+  $("reset-text").onclick = function () { store(KEY_TEXT, null); store(KEY_SEL, "all"); $("result").hidden = true; loadPsalm(); setStatus(readyMessage()); };
 
   // ======================================================================
-  // Grading
+  // Expected text for the active stanzas
   // ======================================================================
-  // Expected words for the selection, keeping display tokens.
   function expectedTokens() {
     var toks = [];
-    selectedStanzas().forEach(function (si) {
+    activeStanzas().forEach(function (si) {
       psalm.stanzas[si].lines.forEach(function (l, li) {
         l.text.split(/\s+/).forEach(function (raw, ri) {
-          var ws = words(raw);
-          if (!ws.length) { toks.push({ raw: raw, ws: [], stanza: si, br: li > 0 && ri === 0, num: ri === 0 ? l.num : null }); return; }
-          toks.push({ raw: raw, ws: ws, stanza: si, br: li > 0 && ri === 0, num: ri === 0 ? l.num : null });
+          toks.push({ raw: raw, ws: words(raw), stanza: si, line: l.text, br: li > 0 && ri === 0, num: ri === 0 ? l.num : null });
         });
       });
     });
     return toks;
   }
-
-  function grade(heardText) {
-    var toks = expectedTokens();
-    var exp = [], owner = [];
+  function expectedWords() {
+    var exp = [], owner = [], toks = expectedTokens();
     toks.forEach(function (t, ti) { t.ws.forEach(function (w) { exp.push(w); owner.push(ti); }); });
-    var heard = words(heardText);
-    var a = align(exp, heard);
-    // Roll word labels up to display tokens (worst label wins).
+    return { toks: toks, exp: exp, owner: owner };
+  }
+
+  // ======================================================================
+  // Grading
+  // ======================================================================
+  function grade(heardText, hintsUsed) {
+    var E = expectedWords(), toks = E.toks;
+    var a = align(E.exp, words(heardText));
     var rank = { right: 0, close: 1, miss: 2 };
     toks.forEach(function (t) { t.k = "right"; t.heard = []; });
     a.labels.forEach(function (lab, wi) {
-      var t = toks[owner[wi]];
+      var t = toks[E.owner[wi]];
       if (rank[lab.k] > rank[t.k]) t.k = lab.k;
       if (lab.heard && t.heard.indexOf(lab.heard) < 0) t.heard.push(lab.heard);
     });
     var counts = { right: 0, close: 0, miss: 0 };
     a.labels.forEach(function (l) { counts[l.k]++; });
-    showResult(toks, counts, exp.length);
-  }
-
-  function showResult(toks, counts, total) {
-    var sum = document.getElementById("summary");
-    if (!total) return;
-    if (counts.miss === 0) {
-      sum.textContent = "Perfect" + (counts.close ? " (" + counts.close + " close word" + (counts.close > 1 ? "s" : "") + " to check)" : "") + ".";
-      sum.className = "perfect";
+    var total = E.exp.length, perfect = counts.miss === 0;
+    var sum = $("summary"), hintNote = hintsUsed ? " You used " + hintsUsed + " hint" + (hintsUsed > 1 ? "s" : "") + "." : "";
+    if (perfect) {
+      sum.textContent = "Perfect" + (counts.close ? " (" + counts.close + " close word" + (counts.close > 1 ? "s" : "") + " to check)" : "") + "." + hintNote;
+      sum.className = hintsUsed ? "" : "perfect";
     } else {
-      sum.textContent = (total - counts.miss) + " of " + total + " words right; " + counts.miss + " missed.";
+      sum.textContent = (total - counts.miss) + " of " + total + " words right; " + counts.miss + " missed." + hintNote;
       sum.className = "";
     }
-    var html = "", cur = -1, isVerse = !!(psalm.stanzas[0].lines[0].num);
+    var html = "", cur = -1, verse = !!psalm.stanzas[0].lines[0].num;
     toks.forEach(function (t, i) {
       if (t.stanza !== cur) { if (cur >= 0) html += "</p>"; html += "<p>"; cur = t.stanza; }
-      else html += (t.br && !isVerse) ? "<br>" : " ";
-      var cls = t.ws.length ? "w-" + t.k : "";
-      html += (t.num && isVerse ? "<sup>" + t.num + "</sup>" : "") +
-              '<span class="' + cls + '" data-i="' + i + '">' + esc(t.raw) + "</span>";
+      else html += (t.br && !verse) ? "<br>" : " ";
+      html += (t.num && verse ? "<sup>" + t.num + "</sup>" : "") +
+              '<span class="' + (t.ws.length ? "w-" + t.k : "") + '" data-i="' + i + '">' + esc(t.raw) + "</span>";
     });
-    html += "</p>";
-    var g = document.getElementById("graded");
-    g.innerHTML = html;
-    g.onclick = function (e) {
+    $("graded").innerHTML = html + "</p>";
+    $("graded").onclick = function (e) {
       var s = e.target.closest("span[data-i]"); if (!s) return;
       var t = toks[+s.getAttribute("data-i")];
-      var d = document.getElementById("detail");
-      if (t.k === "right") d.textContent = "“" + t.raw + "” was heard correctly.";
-      else if (t.heard.length) d.textContent = "Expected “" + t.raw + "”; the phone heard “" + t.heard.join(" ") + "”.";
-      else d.textContent = "Expected “" + t.raw + "”; the phone heard nothing for it.";
+      $("detail").textContent = t.k === "right" ? "\u201c" + t.raw + "\u201d was heard correctly." :
+        t.heard.length ? "Expected \u201c" + t.raw + "\u201d; the phone heard \u201c" + t.heard.join(" ") + "\u201d." :
+        "Expected \u201c" + t.raw + "\u201d; the phone heard nothing for it.";
     };
-    document.getElementById("detail").textContent = "Tap a highlighted word to see what the phone heard.";
-    document.getElementById("result").hidden = false;
-    document.getElementById("result").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("detail").textContent = "Tap a highlighted word to see what the phone heard.";
+    $("result").hidden = false;
+    return perfect && !hintsUsed;
   }
 
-  // Stop automatically once the last two words of the selection are heard (decision D6).
+  // Stop automatically once the last words of the active stanzas are heard (decision D6).
   function reachedEnd(heardText) {
-    var exp = [];
-    expectedTokens().forEach(function (t) { exp = exp.concat(t.ws); });
-    var heard = words(heardText);
+    var exp = expectedWords().exp, heard = words(heardText);
     if (exp.length < 2 || heard.length < Math.max(2, exp.length * 0.6)) return false;
-    var tailE = exp.slice(-2).join(""), tailH = heard.slice(-2).join("");
-    var tailH3 = heard.slice(-3).join("");
-    return classify(tailE, tailH) !== "miss" || classify(tailE, tailH3) !== "miss" ||
+    var tailE = exp.slice(-2).join("");
+    return classify(tailE, heard.slice(-2).join("")) !== "miss" || classify(tailE, heard.slice(-3).join("")) !== "miss" ||
            (classify(exp[exp.length-1], heard[heard.length-1]) === "right" && classify(exp[exp.length-2], heard[heard.length-2]) !== "miss");
   }
 
   // ======================================================================
+  // Hint ladder (F3): first letter, then the word, then the whole line
+  // ======================================================================
+  var hintPos = -1, hintLevel = 0, hintsUsed = 0;
+  function clearHint() { hintPos = -1; hintLevel = 0; hintsUsed = 0; $("hintbox").hidden = true; $("hint").textContent = "Hint"; }
+  $("hint").onclick = function () {
+    var E = expectedWords();
+    if (!E.exp.length) return;
+    // Where are you? Just after the last expected word the phone has heard.
+    // Find how far into the text you have got: the opening stretch that best matches what was heard.
+    var heard = words((finalText + " " + interim).trim()), pos = 0;
+    if (heard.length) {
+      var best = Infinity;
+      for (var i = 0; i <= E.exp.length; i++) {
+        var c = align(E.exp.slice(0, i), heard).cost;
+        if (c < best || (c === best && i < pos)) { best = c; pos = i; }
+      }
+    }
+    if (pos >= E.exp.length) pos = E.exp.length - 1;
+    if (pos !== hintPos) { hintPos = pos; hintLevel = 0; }
+    hintLevel = Math.min(3, hintLevel + 1);
+    hintsUsed++;
+    var tok = E.toks[E.owner[pos]], word = tok.raw.replace(/^[^A-Za-z0-9\u2018\u2019']+|[^A-Za-z0-9\u2018\u2019']+$/g, "");
+    var shown = hintLevel === 1 ? word.charAt(0) + word.slice(1).replace(/[A-Za-z]/g, "_") :
+                hintLevel === 2 ? word : tok.line;
+    var what = hintLevel === 1 ? "First letter of the next word" : hintLevel === 2 ? "The next word" : "The whole line";
+    $("hintbox").innerHTML = "<small>" + what + (hintLevel < 3 ? " \u2014 tap Hint again for more" : "") + "</small>" + esc(shown);
+    $("hintbox").hidden = false;
+    $("hint").textContent = "Hint (" + hintsUsed + " used)";
+  };
+
+  // ======================================================================
   // Listening
   // ======================================================================
-  var btn = document.getElementById("listen");
-  var statusEl = document.getElementById("status");
-  var heardEl = document.getElementById("heard");
+  var btn = $("listen"), statusEl = $("status"), heardEl = $("heard");
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var rec = null, wanted = false, finalText = "", interim = "", restarts = 0;
+  var rec = null, wanted = false, listening = false, finalText = "", interim = "", restarts = 0;
 
   function setStatus(msg, isErr) { statusEl.textContent = msg; statusEl.className = isErr ? "err" : ""; }
-  function showHeard() {
-    heardEl.innerHTML = esc(finalText) + (interim ? '<span class="interim"> ' + esc(interim) + "</span>" : "");
+  function showHeard() { heardEl.innerHTML = esc(finalText) + (interim ? '<span class="interim"> ' + esc(interim) + "</span>" : ""); }
+  function idleButton() {
+    var p = purpose();
+    btn.textContent = p === "read" ? "Start reading (" + (learn.reads + 1) + " of 2)" : "Start reciting";
+    btn.classList.remove("on");
   }
-  function idleButton() { btn.textContent = "Start reciting"; btn.classList.remove("on"); }
+  function readyMessage() {
+    var p = purpose();
+    if (p === "read") return "Tap Start, then read the stanza" + (steps[learn.step].length > 1 ? "s" : "") + " aloud. It stops by itself at the last words.";
+    if (p === "recite") return "Tap Start and recite from memory. Stuck? Tap Hint.";
+    return "Choose a stanza (or the whole psalm), hide the text, then tap Start.";
+  }
 
-  if (!SR) {
-    btn.disabled = true;
-    setStatus("This browser can't do speech recognition. On iPhone, open this page in Safari.", true);
-  }
+  if (!SR) { btn.disabled = true; }
 
   // Keep the screen awake while listening: if the iPhone dims and locks, Safari cuts off the microphone.
   var wakeLock = null;
   function keepAwake() {
     if (!("wakeLock" in navigator) || wakeLock) return;
-    navigator.wakeLock.request("screen").then(function (l) {
-      wakeLock = l;
-      l.addEventListener("release", function () { wakeLock = null; });
-    }).catch(function () {});
+    navigator.wakeLock.request("screen").then(function (l) { wakeLock = l; l.addEventListener("release", function () { wakeLock = null; }); }).catch(function () {});
   }
   function allowSleep() { if (wakeLock) { wakeLock.release().catch(function () {}); wakeLock = null; } }
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible" && wanted) keepAwake();
-  });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && wanted) keepAwake(); });
 
+  // What happens when a listening turn ends.
   function finish(auto, keepStatus) {
     allowSleep();
-    wanted = false;
+    wanted = false; listening = false;
     if (rec) { try { rec.stop(); } catch (e) {} }
-    var text = (finalText + " " + interim).trim();
-    idleButton();
-    if (!keepStatus) setStatus(auto ? "Heard the last words; stopped and graded." :
-              "Stopped and graded." + (restarts ? " (Listening restarted itself " + restarts + " time" + (restarts > 1 ? "s" : "") + ".)" : ""));
-    if (text) grade(text); else setStatus("Nothing was heard. Check the microphone and try again.", true);
+    var text = (finalText + " " + interim).trim(), p = purpose();
+    if (!text) { render(); setStatus("Nothing was heard. Check the microphone and try again.", true); return; }
+
+    if (p === "read") {
+      learn.reads++;
+      if (learn.reads >= 2) { learn.phase = "recite"; learn.reads = 0; }
+      saveLearn(); render();
+      setStatus(learn.phase === "recite" ? "Both readings done. Now recite it from memory." : "Reading 1 of 2 done. Read it once more.");
+      return;
+    }
+
+    var passed = grade(text, hintsUsed), next = $("next");
+    if (p === "recite") {
+      if (passed) {
+        if (learn.done.indexOf(learn.step) < 0) learn.done.push(learn.step);
+        var last = learn.step >= steps.length - 1;
+        $("summary").textContent = last ? "Memorized the whole psalm!" : "Memorized! " + $("summary").textContent;
+        $("summary").className = "perfect";
+        next.textContent = last ? "Recite it again" : "Continue to " + stepLabel(steps[learn.step + 1]);
+        next.hidden = false;
+        next.onclick = function () {
+          if (!last) learn.step++;
+          learn.phase = "read"; learn.reads = 0; saveLearn();
+          $("result").hidden = true; next.hidden = true; clearHint(); render(); setStatus(readyMessage());
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+        setStatus("Memorized.");
+      } else {
+        next.textContent = "Read it twice again"; next.hidden = false;
+        next.onclick = function () {
+          learn.phase = "read"; learn.reads = 0; saveLearn();
+          $("result").hidden = true; next.hidden = true; clearHint(); render(); setStatus(readyMessage());
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+        setStatus(hintsUsed ? "Not yet: it needed hints. Read it twice again, then recite." : "Not yet. Read it twice again, then recite.");
+      }
+      saveLearn(); renderLearn(); idleButton(); $("hint").hidden = true;
+      $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    // Practice
+    next.hidden = true; render();
+    if (!keepStatus) setStatus(auto ? "Heard the last words; stopped and graded." : "Stopped and graded.");
+    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   // One recognizer, reused. iPhone Safari often fails with "audio-capture" when a fresh
@@ -462,86 +641,72 @@
   var failures = 0, reconnecting = false;
   function makeRec() {
     var r = new SR();
-    r.lang = "en-US";
-    r.continuous = true;
-    r.interimResults = true;
-    r.onstart = function () {
-      if (reconnecting && wanted) setStatus("Listening\u2026 (microphone reconnected)");
-      reconnecting = false;
-    };
+    r.lang = "en-US"; r.continuous = true; r.interimResults = true;
+    r.onstart = function () { if (reconnecting && wanted) setStatus("Listening\u2026 (microphone reconnected)"); reconnecting = false; };
     r.onresult = function (e) {
-      failures = 0;
-      interim = "";
+      failures = 0; interim = "";
       for (var i = e.resultIndex; i < e.results.length; i++) {
         var t = e.results[i][0].transcript;
-        if (e.results[i].isFinal) { finalText += (finalText ? " " : "") + t.trim(); }
-        else { interim += t; }
+        if (e.results[i].isFinal) finalText += (finalText ? " " : "") + t.trim(); else interim += t;
       }
       showHeard();
       if (wanted && reachedEnd(finalText + " " + interim)) finish(true);
     };
     r.onerror = function (e) {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        wanted = false; idleButton(); allowSleep();
+        wanted = false; listening = false; allowSleep(); render();
         setStatus("Microphone or speech blocked. On iPhone, open this page in Safari (other browsers such as DuckDuckGo or Chrome can't use speech recognition on iPhone). In Safari, allow the microphone when asked, and make sure Siri & Dictation is on in Settings.", true);
       } else if (e.error === "audio-capture" || e.error === "network") {
-        failures++;
-        if (wanted) { reconnecting = true; setStatus("Reconnecting the microphone\u2026 keep going."); }
+        failures++; if (wanted) { reconnecting = true; setStatus("Reconnecting the microphone\u2026 keep going."); }
       } else if (e.error !== "no-speech" && e.error !== "aborted") {
-        failures++;
-        if (wanted) setStatus("Speech error: " + e.error + ". Trying again\u2026", true);
+        failures++; if (wanted) setStatus("Speech error: " + e.error + ". Trying again\u2026", true);
       }
     };
     r.onend = function () {
-      // Browsers stop listening after silence; restart and keep your place.
       if (interim) { finalText += (finalText ? " " : "") + interim.trim(); interim = ""; showHeard(); }
       if (!wanted) return;
-      if (failures >= 5) {
-        setStatus("The microphone kept dropping out, so I graded what was heard. Try again in a quieter moment.", true);
-        finish(false, true);
-        return;
-      }
+      if (failures >= 5) { setStatus("The microphone kept dropping out, so I used what was heard. Try again in a quieter moment.", true); finish(false, true); return; }
       restarts++;
-      var wait = failures ? Math.min(3000, 700 * failures) : 300;
-      setTimeout(function () { if (wanted) startRec(); }, wait);
+      setTimeout(function () { if (wanted) startRec(); }, failures ? Math.min(3000, 700 * failures) : 300);
     };
     return r;
   }
   function startRec() {
     if (!rec) rec = makeRec();
-    try { rec.start(); }
-    catch (e) {   // still starting or stopping: try again shortly
-      failures++;
-      setTimeout(function () { if (wanted) startRec(); }, 700);
-    }
+    try { rec.start(); } catch (e) { failures++; setTimeout(function () { if (wanted) startRec(); }, 700); }
   }
 
   btn.onclick = function () {
     if (!SR) return;
     if (!wanted) {
-      wanted = true; restarts = 0; failures = 0; reconnecting = false; finalText = ""; interim = ""; showHeard();
+      wanted = true; listening = true; restarts = 0; failures = 0; reconnecting = false; finalText = ""; interim = ""; showHeard();
       keepAwake();
-      document.getElementById("result").hidden = true;
-      btn.textContent = "Stop and grade"; btn.classList.add("on");
-      setStatus("Listening… recite at your praying pace. Pauses are fine.");
+      $("result").hidden = true; $("next").hidden = true;
+      if (purpose() !== "read") { clearHint(); $("hint").hidden = false; }
+      var p = purpose();
+      btn.textContent = p === "read" ? "Done reading" : "Stop and grade"; btn.classList.add("on");
+      setStatus(p === "read" ? "Listening\u2026 read it aloud." : "Listening\u2026 recite at your praying pace. Pauses are fine.");
       startRec();
     } else {
       finish(false);
     }
   };
 
-  document.getElementById("clear").onclick = function () { finalText = ""; interim = ""; showHeard(); };
-  document.getElementById("copy").onclick = function () {
+  $("clear").onclick = function () { finalText = ""; interim = ""; showHeard(); };
+  $("copy").onclick = function () {
     var text = (finalText + " " + interim).trim();
     if (!navigator.clipboard) { setStatus("Copy isn't available here; select the text and copy it by hand.", true); return; }
-    navigator.clipboard.writeText(text).then(
-      function () { setStatus("Transcript copied. Paste it to Claude."); },
-      function () { setStatus("Copy was blocked; select the text and copy it by hand.", true); }
-    );
+    navigator.clipboard.writeText(text).then(function () { setStatus("Transcript copied. Paste it to Claude."); },
+      function () { setStatus("Copy was blocked; select the text and copy it by hand.", true); });
   };
 
+  loadPsalm();
+  setStatus(SR ? readyMessage() : "This browser can't do speech recognition. On iPhone, open this page in Safari.", !SR);
+
   // Exposed for testing only.
-  window.__psalter = { words: words, pkey: pkey, classify: classify, align: align, grade: grade, reachedEnd: reachedEnd };
+  window.__psalter = { words: words, pkey: pkey, classify: classify, align: align, grade: grade, reachedEnd: reachedEnd,
+                       buildSteps: buildSteps, finishWith: function (t) { finalText = t; interim = ""; wanted = true; listening = true; finish(false); },
+                       state: function () { return { mode: mode, learn: learn, steps: steps }; } };
 })();
 </script>
 </body>
