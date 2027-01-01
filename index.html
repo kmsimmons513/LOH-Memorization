@@ -86,6 +86,7 @@
 <body>
 <main>
   <h1>Psalter Recitation</h1>
+  <div id="test-banner" hidden style="background:var(--close-bg);color:var(--close-ink);border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:14px;font-weight:600"></div>
   <div class="tabs" id="tabs">
     <button data-mode="psalms">Psalms</button>
     <button data-mode="learn">Learn</button>
@@ -107,6 +108,16 @@
         <div class="row"><button class="small" id="add-save">Add</button><button class="small" id="add-cancel">Cancel</button></div>
       </div>
       <div id="psalm-list"></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>Testing: pretend date</h2></div>
+      <p class="help" style="margin:6px 0">Temporary, for trying the review schedule. Reviews done under a pretend date are saved with that date, so export a backup first if you want to undo them.</p>
+      <div class="row">
+        <input type="date" id="test-date" style="font:inherit;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink)">
+        <button class="small" id="test-plus1">+1 day</button>
+        <button class="small" id="test-plus7">+7 days</button>
+        <button class="small" id="test-real">Real date</button>
+      </div>
     </section>
     <section class="card">
       <div class="head"><h2>Backup</h2></div>
@@ -423,7 +434,20 @@
   var INTERVALS = [1, 3, 7, 14, 30, 60, 120, 240];   // days between reviews, growing
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
-  function today() { return ymd(new Date()); }
+  // TESTING ONLY: a pretend date, to try the review schedule without waiting. Remove later.
+  var KEY_TESTDATE = "psalter-test-date";
+  function realToday() { return ymd(new Date()); }
+  function today() { var t = load(KEY_TESTDATE); return /^\d{4}-\d{2}-\d{2}$/.test(t || "") ? t : realToday(); }
+  function setTestDate(iso) {
+    if (!iso || iso === realToday()) store(KEY_TESTDATE, null); else store(KEY_TESTDATE, iso);
+    showTestBanner(); renderLib();
+  }
+  function showTestBanner() {
+    var t = load(KEY_TESTDATE), on = !!t && t !== realToday();
+    $("test-banner").hidden = !on;
+    if (on) $("test-banner").textContent = "Testing: pretending today is " + niceDate(t).replace(/^today$/, t) + " (real date " + realToday() + ").";
+    $("test-date").value = today();
+  }
   function addDays(iso, n) { var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return ymd(d); }
   function daysFrom(a, b) { return Math.round((Date.parse(b + "T12:00:00") - Date.parse(a + "T12:00:00")) / 864e5); }
   function reviewKey(id) { return "psalter-review-" + id; }
@@ -533,7 +557,7 @@
     $("hint").hidden = !(p === "recite" || p === "practice");
   }
   function renderLib() {
-    $("today-date").textContent = new Date().toDateString().slice(0, 10);
+    $("today-date").textContent = new Date(today() + "T12:00:00").toDateString().slice(0, 10);
     var rows = lib.psalms.map(function (e) { return { e: e, s: psalmStatus(e) }; });
     // Due first: most overdue, then weakest last score.
     var due = rows.filter(function (x) { return x.s.due; }).sort(function (a, b) {
@@ -587,10 +611,15 @@
     loadPsalm(); renderLib();
   };
 
+  $("test-date").onchange = function () { setTestDate(this.value); };
+  $("test-plus1").onclick = function () { setTestDate(addDays(today(), 1)); };
+  $("test-plus7").onclick = function () { setTestDate(addDays(today(), 7)); };
+  $("test-real").onclick = function () { setTestDate(null); };
+
   // Backup: every "psalter-" entry in this browser, as one file.
   function backupJSON() {
     var data = {};
-    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf("psalter-") === 0) data[k] = localStorage.getItem(k); } } catch (e) {}
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf("psalter-") === 0 && k !== KEY_TESTDATE) data[k] = localStorage.getItem(k); } } catch (e) {}
     return JSON.stringify({ app: "psalter", version: 1, exported: new Date().toISOString(), data: data }, null, 1);
   }
   $("export").onclick = function () {
@@ -1106,6 +1135,7 @@
 
   loadLib();
   loadPsalm();
+  showTestBanner();
   setStatus(SR ? readyMessage() : "This browser can't do speech recognition. On iPhone, open this page in Safari.", !SR);
 
   // Exposed for testing only.
