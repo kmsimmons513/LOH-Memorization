@@ -24,7 +24,7 @@
   .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .head h2 { font-size: 17px; margin: 0; }
   .tabs { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
-  .tabs button { flex: 1; min-width: 0; border: none; border-radius: 0; padding: 10px; font-weight: 600; }
+  .tabs button { flex: 1; min-width: 0; font-size: 15px; padding: 10px 4px; border: none; border-radius: 0; padding: 10px; font-weight: 600; }
   .tabs button.sel { background: var(--ink); color: var(--bg); }
   .psalm { font-family: Georgia, "Times New Roman", serif; font-size: 19px; line-height: 1.6; margin-top: 10px; }
   .psalm .stanza { margin: 0 0 14px; transition: opacity .2s; }
@@ -75,16 +75,51 @@
   .help li { margin-bottom: 4px; }
   details summary { cursor: pointer; }
   [hidden] { display: none !important; }
+  .prow { border-top: 1px solid var(--line); padding: 10px 0; }
+  .prow:first-child { border-top: none; }
+  .prow .t { font-weight: 600; }
+  .prow .s { font-size: 14px; color: var(--quiet); }
+  .prow .s.due { color: var(--accent); font-weight: 600; }
+  .prow.cur .t::after { content: " \2022 open"; color: var(--quiet); font-weight: 400; font-size: 13px; }
 </style>
 </head>
 <body>
 <main>
   <h1>Psalter Recitation</h1>
   <div class="tabs" id="tabs">
+    <button data-mode="psalms">Psalms</button>
     <button data-mode="learn">Learn</button>
     <button data-mode="practice">Practice</button>
     <button data-mode="pray">Pray</button>
   </div>
+
+  <section id="lib" hidden>
+    <section class="card">
+      <div class="head"><h2>Today</h2><span class="help" id="today-date"></span></div>
+      <div id="due-list"></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>Your psalms</h2><button class="small" id="add-psalm">Add a psalm</button></div>
+      <div id="adder" hidden>
+        <p class="help">Give it a title (for example, Psalm 96), then paste it as printed: one line per line, a blank line between stanzas. It stays on this phone only.</p>
+        <input id="add-title" placeholder="Title, e.g. Psalm 96" style="width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink)">
+        <textarea id="add-text" placeholder="Paste the psalm here" style="margin-top:8px"></textarea>
+        <div class="row"><button class="small" id="add-save">Add</button><button class="small" id="add-cancel">Cancel</button></div>
+      </div>
+      <div id="psalm-list"></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>Backup</h2></div>
+      <p class="help" id="backup-note" style="margin:6px 0"></p>
+      <div class="row">
+        <button class="small" id="export">Export backup</button>
+        <button class="small" id="copy-backup">Copy backup</button>
+        <label class="small" style="border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-size:14px;cursor:pointer">
+          Import backup<input type="file" id="import" accept=".json,application/json" hidden></label>
+      </div>
+      <div id="backup-status" class="help" style="margin-top:8px"></div>
+    </section>
+  </section>
 
   <section class="card" id="pray-card" hidden>
     <div class="head"><h2>Pray in alternation</h2></div>
@@ -102,7 +137,7 @@
     <div id="phase"></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="psalm-card">
     <div class="head">
       <h2 id="psalm-title">Psalm 95</h2>
       <button class="small" id="toggle-text">Hide text</button>
@@ -110,20 +145,19 @@
     <div class="row chips" id="chips"></div>
     <div class="psalm" id="psalm"></div>
     <div class="row">
-      <button class="small" id="edit-text">Use my own text</button>
-      <button class="small" id="reset-text" hidden>Back to Douay-Rheims</button>
+      <button class="small" id="edit-text">Edit text</button>
     </div>
     <div id="editor" hidden>
-      <p class="help">Paste a psalm as printed: one line per line, a blank line between stanzas. It stays on this phone only.</p>
+      <p class="help">One line per line, a blank line between stanzas. Fixing a typo keeps your progress; changing the stanzas may shift your place in Learn.</p>
       <textarea id="paste" placeholder="Paste the psalm here"></textarea>
       <div class="row">
-        <button class="small" id="save-text">Use this text</button>
+        <button class="small" id="save-text">Save</button>
         <button class="small" id="cancel-text">Cancel</button>
       </div>
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" id="listen-card">
     <button id="listen">Start</button>
     <button id="hint" hidden>Hint</button>
     <div id="hintbox" hidden></div>
@@ -143,7 +177,7 @@
     <button id="next" hidden></button>
   </section>
 
-  <section class="card">
+  <section class="card" id="heard-card">
     <details>
       <summary class="head"><h2 style="display:inline">What the phone heard</h2></summary>
       <div class="row">
@@ -156,7 +190,14 @@
     </details>
   </section>
 
-  <section class="card help">
+  <section class="card help" id="help-card">
+    <strong>Milestone 5 (Psalms tab)</strong>
+    <ol>
+      <li>Add a second psalm. Does it appear in Your psalms, and can you switch between them?</li>
+      <li>Finish Learn on a psalm. Does Today then show its first review for tomorrow?</li>
+      <li>Review a due psalm (Practice, whole psalm). Does the next review move further out?</li>
+      <li>Export a backup and save it to Files. Then Import it. Is everything still there?</li>
+    </ol>
     <strong>Milestone 3 (Learn tab)</strong>
     <ol>
       <li>In Learn, tap Start once, then read stanza 1 aloud twice. Does each reading get counted without tapping again?</li>
@@ -352,7 +393,7 @@
   // ======================================================================
   var KEY_MODE = "psalter-mode";
   var psalm, psalmKey, steps, learn, sel = "all";
-  var mode = ["practice", "pray"].indexOf(load(KEY_MODE)) >= 0 ? load(KEY_MODE) : "learn";
+  var mode = ["practice", "pray", "learn"].indexOf(load(KEY_MODE)) >= 0 ? load(KEY_MODE) : "psalms";
   // Pray (F4): alternate stanzas with the phone's voice.
   var KEY_STARTER = "psalter-starter";
   var starter = load(KEY_STARTER) === "me" ? "me" : "app";
@@ -360,6 +401,81 @@
   function whoseStanza(i) { return ((i % 2 === 0) === (starter === "app")) ? "app" : "me"; }
   var $ = function (id) { return document.getElementById(id); };
   var psalmEl = $("psalm");
+
+  // ======================================================================
+  // Library (several psalms) and review schedule (F5)
+  // ======================================================================
+  var KEY_LIB = "psalter-library", KEY_EXPORTED = "psalter-last-export";
+  var lib;   // { psalms: [ { id, title, text } ], current: id or null }
+  function saveLib() { store(KEY_LIB, JSON.stringify(lib)); }
+  function loadLib() {
+    try { lib = JSON.parse(load(KEY_LIB) || "null"); } catch (e) { lib = null; }
+    if (!lib || !lib.psalms) {
+      lib = { psalms: [], current: null };
+      // Bring over the text pasted in earlier milestones, keeping its Learn progress.
+      var old = load(KEY_TEXT) || load("psalter-m1-own-text");
+      if (old) { var id = hash(old); lib.psalms.push({ id: id, title: "Psalm 95", text: old }); lib.current = id; }
+      saveLib();
+    }
+  }
+  function currentEntry() { return lib.psalms.filter(function (x) { return x.id === lib.current; })[0] || null; }
+
+  var INTERVALS = [1, 3, 7, 14, 30, 60, 120, 240];   // days between reviews, growing
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function today() { return ymd(new Date()); }
+  function addDays(iso, n) { var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return ymd(d); }
+  function daysFrom(a, b) { return Math.round((Date.parse(b + "T12:00:00") - Date.parse(a + "T12:00:00")) / 864e5); }
+  function reviewKey(id) { return "psalter-review-" + id; }
+  function loadReview(id) {
+    var r = null; try { r = JSON.parse(load(reviewKey(id)) || "null"); } catch (e) {}
+    return r || { memorized: false, stage: 0, due: null, last: null, history: [] };
+  }
+  function saveReview(id, r) { if (r.history.length > 60) r.history = r.history.slice(-60); store(reviewKey(id), JSON.stringify(r)); }
+  function markMemorized(id) {
+    var r = loadReview(id);
+    if (r.memorized) return null;
+    r.memorized = true; r.stage = 0; r.due = addDays(today(), INTERVALS[0]);
+    r.history.push({ date: today(), kind: "learned" }); saveReview(id, r);
+    return "Added to your review schedule: first review tomorrow.";
+  }
+  // A good recitation pushes the next review further out; a poor one pulls it in.
+  function applyReview(id, pct, perfect) {
+    var r = loadReview(id), t = today(), early = r.due && t < r.due;
+    r.history.push({ date: t, kind: "review", score: pct }); r.last = pct;
+    var msg;
+    if (pct < 97) {
+      r.stage = Math.max(0, r.stage - 2); r.due = addDays(t, 1);
+      msg = "Several words missed, so it comes back tomorrow.";
+    } else if (early) {
+      msg = "Reviewed early; next review stays on " + niceDate(r.due) + ".";
+    } else {
+      if (perfect) r.stage = Math.min(INTERVALS.length - 1, r.stage + 1);
+      r.due = addDays(t, INTERVALS[r.stage]);
+      msg = (perfect ? "The gap grows: " : "Nearly perfect, so the gap stays: ") + "next review in " + INTERVALS[r.stage] + " day" + (INTERVALS[r.stage] > 1 ? "s" : "") + ".";
+    }
+    saveReview(id, r); return msg;
+  }
+  function niceDate(iso) {
+    var n = daysFrom(today(), iso);
+    if (n === 0) return "today"; if (n === 1) return "tomorrow";
+    var d = new Date(iso + "T12:00:00");
+    return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.getDay()] + " " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()] + " " + d.getDate();
+  }
+  // One line describing where a psalm stands.
+  function psalmStatus(entry) {
+    var r = loadReview(entry.id);
+    if (r.memorized) {
+      var n = daysFrom(today(), r.due);
+      if (n < 0) return { due: true, overdue: -n, text: "Review overdue by " + (-n) + " day" + (n < -1 ? "s" : "") };
+      if (n === 0) return { due: true, overdue: 0, text: "Review due today" };
+      return { due: false, text: "Memorized \u2022 next review " + niceDate(r.due) + (r.last != null ? " \u2022 last score " + r.last + "%" : "") };
+    }
+    var st = null; try { st = JSON.parse(load("psalter-learn-" + entry.id) || "null"); } catch (e) {}
+    var total = buildSteps(ownPsalm(entry.text).stanzas.length).length;
+    var done = st && st.done ? st.done.length : 0;
+    return { due: false, learning: true, text: done ? "Learning \u2022 " + done + " of " + total + " steps done" : "Not started \u2022 " + total + " steps" };
+  }
 
   function learnKey() { return "psalter-learn-" + psalmKey; }
   function saveLearn() { store(learnKey(), JSON.stringify(learn)); }
@@ -371,14 +487,13 @@
   }
 
   function loadPsalm() {
-    var old = load("psalter-m1-own-text");
-    if (old && !load(KEY_TEXT)) { store(KEY_TEXT, old); store("psalter-m1-own-text", null); }
-    var own = load(KEY_TEXT);
-    psalm = own ? ownPsalm(own) : douayPsalm();
-    psalmKey = hash(own || "douay-95");
+    var e = currentEntry();
+    psalm = e ? ownPsalm(e.text) : douayPsalm();
+    if (e) psalm.title = e.title;
+    psalmKey = e ? e.id : hash("douay-95");
     steps = buildSteps(psalm.stanzas.length);
     loadLearn();
-    $("reset-text").hidden = !own;
+    $("edit-text").hidden = !e;
     $("psalm-title").textContent = psalm.title;
     var s = load(KEY_SEL);
     sel = (s && (s === "all" || +s < psalm.stanzas.length)) ? s : "all";
@@ -399,6 +514,10 @@
   // ======================================================================
   function render() {
     Array.prototype.forEach.call($("tabs").children, function (b) { b.classList.toggle("sel", b.getAttribute("data-mode") === mode); });
+    var home = mode === "psalms";
+    $("lib").hidden = !home;
+    ["psalm-card", "listen-card", "heard-card", "help-card"].forEach(function (id) { $(id).hidden = home; });
+    if (home) { $("result").hidden = true; $("learn-card").hidden = true; $("pray-card").hidden = true; renderLib(); return; }
     $("learn-card").hidden = mode !== "learn";
     $("chips").hidden = mode !== "practice";
     $("pray-card").hidden = mode !== "pray";
@@ -413,6 +532,97 @@
     if (!listening) idleButton();
     $("hint").hidden = !(p === "recite" || p === "practice");
   }
+  function renderLib() {
+    $("today-date").textContent = new Date().toDateString().slice(0, 10);
+    var rows = lib.psalms.map(function (e) { return { e: e, s: psalmStatus(e) }; });
+    // Due first: most overdue, then weakest last score.
+    var due = rows.filter(function (x) { return x.s.due; }).sort(function (a, b) {
+      return (b.s.overdue - a.s.overdue) || ((loadReview(a.e.id).last || 0) - (loadReview(b.e.id).last || 0)); });
+    var learning = rows.filter(function (x) { return x.s.learning; });
+    $("due-list").innerHTML = (due.length ? due.map(function (x) {
+        return '<div class="prow"><div class="t">' + esc(x.e.title) + '</div><div class="s due">' + x.s.text + '</div>' +
+               '<div class="row"><button class="small" data-act="review" data-id="' + x.e.id + '">Review now</button></div></div>';
+      }).join("") : '<p class="help" style="margin:6px 0">No reviews due today.</p>') +
+      (learning.length ? '<p class="help" style="margin:10px 0 0">Still learning: ' + learning.map(function (x) { return esc(x.e.title); }).join(", ") + '.</p>' : "");
+    $("psalm-list").innerHTML = lib.psalms.length ? rows.map(function (x) {
+      return '<div class="prow' + (x.e.id === lib.current ? " cur" : "") + '"><div class="t">' + esc(x.e.title) + '</div>' +
+        '<div class="s' + (x.s.due ? " due" : "") + '">' + x.s.text + '</div><div class="row">' +
+        '<button class="small" data-act="learn" data-id="' + x.e.id + '">Learn</button>' +
+        (loadReview(x.e.id).memorized ? '<button class="small" data-act="review" data-id="' + x.e.id + '">Review</button>' : "") +
+        '<button class="small" data-act="pray" data-id="' + x.e.id + '">Pray</button>' +
+        '<button class="small" data-act="remove" data-id="' + x.e.id + '">Remove</button></div></div>';
+    }).join("") : '<p class="help">No psalms yet. Tap <b>Add a psalm</b> and paste your first one. (Until then, the other tabs use Psalm 95 in the Douay-Rheims.)</p>';
+    var last = load(KEY_EXPORTED);
+    $("backup-note").textContent = !lib.psalms.length ? "Your progress is kept in this browser only. Export a backup now and then to keep it safe." :
+      last ? "Last backup: " + niceDate(last) + "." + (daysFrom(last, today()) > 7 ? " It has been over a week \u2014 export a fresh one." : "") :
+      "No backup yet. Your progress lives only in this browser: export one and save it to Files.";
+  }
+  function openPsalm(id, m) {
+    lib.current = id; saveLib(); loadPsalm();
+    mode = m; store(KEY_MODE, m);
+    if (m === "practice") { sel = "all"; store(KEY_SEL, "all"); }
+    $("result").hidden = true; clearHint(); render(); setStatus(readyMessage());
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  $("lib").onclick = function (e) {
+    var b = e.target.closest("button[data-act]"); if (!b) return;
+    var id = b.getAttribute("data-id"), act = b.getAttribute("data-act");
+    if (act === "remove") {
+      if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Tap again to remove"; return; }
+      lib.psalms = lib.psalms.filter(function (x) { return x.id !== id; });
+      if (lib.current === id) lib.current = lib.psalms.length ? lib.psalms[0].id : null;
+      store(reviewKey(id), null); store("psalter-learn-" + id, null);
+      saveLib(); loadPsalm(); renderLib(); return;
+    }
+    openPsalm(id, act === "review" ? "practice" : act);
+  };
+  $("add-psalm").onclick = function () { $("adder").hidden = false; $("add-title").focus(); };
+  $("add-cancel").onclick = function () { $("adder").hidden = true; };
+  $("add-save").onclick = function () {
+    var t = $("add-text").value.trim(), title = $("add-title").value.trim() || "Untitled psalm";
+    if (!t) { $("add-text").focus(); return; }
+    var id = "p" + Date.now().toString(36);
+    lib.psalms.push({ id: id, title: title, text: t }); lib.current = id; saveLib();
+    $("add-text").value = ""; $("add-title").value = ""; $("adder").hidden = true;
+    loadPsalm(); renderLib();
+  };
+
+  // Backup: every "psalter-" entry in this browser, as one file.
+  function backupJSON() {
+    var data = {};
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf("psalter-") === 0) data[k] = localStorage.getItem(k); } } catch (e) {}
+    return JSON.stringify({ app: "psalter", version: 1, exported: new Date().toISOString(), data: data }, null, 1);
+  }
+  $("export").onclick = function () {
+    var blob = new Blob([backupJSON()], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "psalter-backup-" + today() + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    store(KEY_EXPORTED, today()); renderLib();
+    $("backup-status").textContent = "Backup created. On iPhone, choose Save to Files (or Downloads) when asked.";
+  };
+  $("copy-backup").onclick = function () {
+    if (!navigator.clipboard) { $("backup-status").textContent = "Copy isn't available here; use Export backup."; return; }
+    navigator.clipboard.writeText(backupJSON()).then(function () {
+      store(KEY_EXPORTED, today()); renderLib();
+      $("backup-status").textContent = "Backup copied. Paste it into a note or email to yourself.";
+    }, function () { $("backup-status").textContent = "Copy was blocked; use Export backup."; });
+  };
+  $("import").onchange = function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var b = null; try { b = JSON.parse(reader.result); } catch (e) {}
+      if (!b || b.app !== "psalter" || !b.data) { $("backup-status").textContent = "That file isn't a Psalter backup."; return; }
+      Object.keys(b.data).forEach(function (k) { if (k.indexOf("psalter-") === 0) store(k, b.data[k]); });
+      if (b.exported) store(KEY_EXPORTED, b.exported.slice(0, 10));
+      loadLib(); loadPsalm(); renderLib();
+      $("backup-status").textContent = "Restored " + lib.psalms.length + " psalm" + (lib.psalms.length === 1 ? "" : "s") + " from the backup of " + (b.exported || "").slice(0, 10) + ".";
+    };
+    reader.readAsText(f); this.value = "";
+  };
+
   function renderChips() {
     var html = '<button data-sel="all" class="' + (sel === "all" ? "sel" : "") + '">Whole psalm</button>';
     psalm.stanzas.forEach(function (_, i) {
@@ -443,6 +653,7 @@
 
   $("tabs").onclick = function (e) {
     var b = e.target.closest("button"); if (!b || listening) return;
+    $("editor").hidden = true;
     mode = b.getAttribute("data-mode"); store(KEY_MODE, mode); pray.mine = [];
     $("result").hidden = true; clearHint(); render(); setStatus(readyMessage());
   };
@@ -475,14 +686,15 @@
   var toggle = $("toggle-text");
   function setHidden(h) { psalmEl.classList.toggle("hidden", h); toggle.textContent = h ? "Show text" : "Hide text"; }
   toggle.onclick = function () { setHidden(!psalmEl.classList.contains("hidden")); };
-  $("edit-text").onclick = function () { $("paste").value = load(KEY_TEXT) || ""; $("editor").hidden = false; };
+  $("edit-text").onclick = function () { var e = currentEntry(); if (!e) return; $("paste").value = e.text; $("editor").hidden = false; };
   $("cancel-text").onclick = function () { $("editor").hidden = true; };
   $("save-text").onclick = function () {
     var t = $("paste").value;
-    if (t.trim()) { store(KEY_TEXT, t); store(KEY_SEL, "all"); }
+    var e = currentEntry();
+    if (e && t.trim()) { e.text = t.trim(); saveLib(); store(KEY_SEL, "all"); }
     $("editor").hidden = true; $("result").hidden = true; loadPsalm(); setStatus(readyMessage());
   };
-  $("reset-text").onclick = function () { store(KEY_TEXT, null); store(KEY_SEL, "all"); $("result").hidden = true; loadPsalm(); setStatus(readyMessage()); };
+
 
   // ======================================================================
   // Expected text for the active stanzas
@@ -517,6 +729,7 @@
   // ======================================================================
   // Grading
   // ======================================================================
+  var lastCounts = { total: 0, miss: 0 };
   function grade(heardText, hintsUsed) {
     var E = expectedWords(), toks = E.toks;
     var a = align(E.exp, words(heardText));
@@ -533,6 +746,7 @@
     });
     var counts = { right: 0, close: 0, miss: 0 };
     a.labels.forEach(function (l) { counts[l.k]++; });
+    lastCounts = { total: E.exp.length, miss: counts.miss };
     var total = E.exp.length, perfect = counts.miss === 0;
     var sum = $("summary"), hintNote = hintsUsed ? " You used " + hintsUsed + " hint" + (hintsUsed > 1 ? "s" : "") + "." : "";
     if (perfect) {
@@ -770,7 +984,8 @@
       if (passed) {
         if (learn.done.indexOf(learn.step) < 0) learn.done.push(learn.step);
         var last = learn.step >= steps.length - 1;
-        $("summary").textContent = last ? "Memorized the whole psalm!" : "Memorized! " + $("summary").textContent;
+        var sched = last ? markMemorized(psalmKey) : null;
+        $("summary").textContent = last ? "Memorized the whole psalm!" + (sched ? " " + sched : "") : "Memorized! " + $("summary").textContent;
         $("summary").className = "perfect";
         next.textContent = last ? "Recite it again" : "Continue to " + stepLabel(steps[learn.step + 1]);
         next.hidden = false;
@@ -794,8 +1009,13 @@
       $("result").scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
-    // Practice
+    // Practice. Reciting the whole psalm of a memorized psalm counts as its review.
     next.hidden = true; render();
+    if (sel === "all" && currentEntry() && loadReview(psalmKey).memorized) {
+      var c = lastCounts, pct = Math.round(100 * (c.total - c.miss) / c.total);
+      var msg = applyReview(psalmKey, pct, c.miss === 0 && !hintsUsed);
+      $("summary").textContent += " " + msg;
+    }
     if (!keepStatus) setStatus(auto ? "Heard the last words; stopped and graded." : "Stopped and graded.");
     $("result").scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -884,13 +1104,16 @@
       function () { setStatus("Copy was blocked; select the text and copy it by hand.", true); });
   };
 
+  loadLib();
   loadPsalm();
   setStatus(SR ? readyMessage() : "This browser can't do speech recognition. On iPhone, open this page in Safari.", !SR);
 
   // Exposed for testing only.
   window.__psalter = { words: words, pkey: pkey, classify: classify, align: align, grade: grade, reachedEnd: reachedEnd,
                        buildSteps: buildSteps, finishWith: function (t) { finalText = t; interim = ""; wanted = true; listening = true; finish(false); },
-                       state: function () { return { mode: mode, learn: learn, steps: steps }; } };
+                       state: function () { return { mode: mode, learn: learn, steps: steps, lib: lib, key: psalmKey }; },
+                       review: function (id) { return loadReview(id || psalmKey); }, applyReview: applyReview, markMemorized: markMemorized,
+                       setDue: function (id, iso) { var r = loadReview(id); r.due = iso; saveReview(id, r); } };
 })();
 </script>
 </body>
