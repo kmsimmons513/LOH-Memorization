@@ -138,6 +138,8 @@
         <button class="small" id="clear">Clear</button>
       </div>
       <div id="heard"></div>
+      <p class="help" style="margin:12px 0 4px">Technical log (Copy includes it)</p>
+      <pre id="techlog" style="font-size:12px;white-space:pre-wrap;color:var(--quiet);margin:0"></pre>
     </details>
   </section>
 
@@ -560,6 +562,13 @@
   var rec = null, wanted = false, listening = false, finalText = "", interim = "", restarts = 0;
 
   function setStatus(msg, isErr) { statusEl.textContent = msg; statusEl.className = isErr ? "err" : ""; }
+  // A short technical log, shown under "What the phone heard", for diagnosing iPhone problems.
+  var logLines = [], t0 = Date.now();
+  function log(msg) {
+    logLines.push(((Date.now() - t0) / 1000).toFixed(1) + "s " + msg);
+    if (logLines.length > 80) logLines.shift();
+    var el = document.getElementById("techlog"); if (el) el.textContent = logLines.join("\n");
+  }
   function showHeard() { heardEl.innerHTML = esc(finalText) + (interim ? '<span class="interim"> ' + esc(interim) + "</span>" : ""); }
   function idleButton() {
     var p = purpose();
@@ -588,7 +597,8 @@
   function finish(auto, keepStatus) {
     allowSleep();
     wanted = false; listening = false;
-    if (rec) { try { rec.abort(); } catch (e) {} }
+    log("finish (" + (auto ? "heard last words" : "tapped") + ")");
+    if (rec) { try { rec.stop(); } catch (e) {} }
     var text = (finalText + " " + interim).trim(), p = purpose();
     if (!text) { render(); setStatus("Nothing was heard. Check the microphone and try again.", true); return; }
 
@@ -645,18 +655,21 @@
     var r = new SR(), myTurn = turn;
     r.ended = false;
     r.lang = "en-US"; r.continuous = true; r.interimResults = true;
-    r.onstart = function () { if (myTurn !== turn) return; if (reconnecting && wanted) setStatus("Listening\u2026 (microphone reconnected)"); reconnecting = false; };
+    r.onaudiostart = function () { log("audio started" + (myTurn !== turn ? " (old turn)" : "")); };
+    r.onstart = function () { log("onstart" + (myTurn !== turn ? " (old turn)" : "")); if (myTurn !== turn) return; if (reconnecting && wanted) setStatus("Listening\u2026 (microphone reconnected)"); reconnecting = false; };
     r.onresult = function (e) {
-      if (myTurn !== turn || !wanted) return;      // ignore stragglers after a turn ends
+      if (myTurn !== turn || !wanted) { log("result ignored (old turn)"); return; }
       failures = 0; interim = "";
       for (var i = e.resultIndex; i < e.results.length; i++) {
         var t = e.results[i][0].transcript;
         if (e.results[i].isFinal) finalText += (finalText ? " " : "") + t.trim(); else interim += t;
       }
+      log("result: " + words(finalText + " " + interim).length + " words so far");
       showHeard();
       if (wanted && reachedEnd(finalText + " " + interim)) finish(true);
     };
     r.onerror = function (e) {
+      log("error: " + e.error + (myTurn !== turn ? " (old turn)" : ""));
       if (myTurn !== turn) return;
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         wanted = false; listening = false; allowSleep(); render();
@@ -668,7 +681,7 @@
       }
     };
     r.onend = function () {
-      r.ended = true;
+      r.ended = true; log("onend" + (myTurn !== turn ? " (old turn)" : ""));
       if (myTurn !== turn) return;
       if (interim) { finalText += (finalText ? " " : "") + interim.trim(); interim = ""; showHeard(); }
       if (!wanted) return;
@@ -680,7 +693,8 @@
   }
   function startRec() {
     if (!rec) rec = makeRec();
-    try { rec.start(); } catch (e) { failures++; setTimeout(function () { if (wanted) startRec(); }, 700); }
+    log("start()");
+    try { rec.start(); } catch (e) { log("start() threw: " + e.name); failures++; setTimeout(function () { if (wanted) startRec(); }, 700); }
   }
 
   btn.onclick = function () {
@@ -693,16 +707,11 @@
       var p = purpose();
       btn.textContent = p === "read" ? "Done reading" : "Stop and grade"; btn.classList.add("on");
       setStatus(p === "read" ? "Listening\u2026 read it aloud." : "Listening\u2026 recite at your praying pace. Pauses are fine.");
-      turn++;
-      var prev = rec; rec = null;
-      if (prev && !prev.ended) { try { prev.abort(); } catch (e) {} }
-      // Wait (up to 1.5 s) for the last recognizer to let go of the microphone.
-      var waited = 0, myTurn = turn;
-      (function go() {
-        if (!wanted || myTurn !== turn) return;
-        if (prev && !prev.ended && waited < 1500) { waited += 100; setTimeout(go, 100); return; }
-        startRec();
-      })();
+      // New recognizer for every tap, started right inside the tap: iPhone Safari may
+      // refuse the microphone if listening starts later than the tap itself.
+      turn++; log("tap Start (" + p + ")");
+      rec = makeRec();
+      startRec();
     } else {
       finish(false);
     }
@@ -710,7 +719,7 @@
 
   $("clear").onclick = function () { finalText = ""; interim = ""; showHeard(); };
   $("copy").onclick = function () {
-    var text = (finalText + " " + interim).trim();
+    var text = (finalText + " " + interim).trim() + "\n\n--- log ---\n" + logLines.join("\n");
     if (!navigator.clipboard) { setStatus("Copy isn't available here; select the text and copy it by hand.", true); return; }
     navigator.clipboard.writeText(text).then(function () { setStatus("Transcript copied. Paste it to Claude."); },
       function () { setStatus("Copy was blocked; select the text and copy it by hand.", true); });
